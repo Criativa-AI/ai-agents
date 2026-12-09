@@ -19,11 +19,23 @@ module Agents
       freeze
     end
 
-    def build_tool(source_agent:)
+    def self.resolve_option(value, *arguments)
+      return value unless value.respond_to?(:call)
+
+      if value.respond_to?(:lambda?) && value.lambda? && value.parameters.none? { |type, _| type == :rest }
+        max = value.parameters.count { |type, _| %i[req opt].include?(type) }
+        arguments = arguments.first(max)
+      end
+      value.call(*arguments)
+    end
+
+    def build_tool(source_agent:, description: nil, result_message: nil)
       tool = if @tool_factory
                @tool_factory.call(source_agent: source_agent, target_agent: @target_agent)
              else
-               HandoffTool.new(@target_agent)
+               HandoffTool.new(
+                 @target_agent, source_agent: source_agent, description: description, result_message: result_message
+               )
              end
 
       validate_tool(tool)
@@ -96,14 +108,17 @@ module Agents
   #   # Later handoff executions -> Rejected while one is pending
   #   # With concurrent execution, model emission order does not determine the winner
   class HandoffTool < Tool
-    attr_reader :target_agent
+    attr_reader :target_agent, :source_agent
 
-    def initialize(target_agent, name: nil, description: nil)
+    def initialize(target_agent, name: nil, source_agent: nil, description: nil, result_message: nil)
       @target_agent = target_agent
+      @source_agent = source_agent
+      @result_message = result_message
 
       # Set up the tool with a standardized name and description
       @tool_name = name || "handoff_to_#{Helpers::NameNormalizer.to_tool_name(target_agent.name)}"
-      @tool_description = description || self.class.description || "Transfer conversation to #{target_agent.name}"
+      @tool_description = Handoff.resolve_option(description, target_agent, source_agent) ||
+                          self.class.description || "Transfer conversation to #{target_agent.name}"
 
       super()
     end
@@ -140,10 +155,18 @@ module Agents
       handoff_info[:reason] = reason unless reason.nil?
       handoff_info[:metadata] = metadata unless metadata.nil?
 
+      result = message || Handoff.resolve_option(@result_message, @source_agent, @target_agent, tool_context) ||
+               default_result_message
       accepted = tool_context.run_context.prepare_handoff(handoff_info)
-      return "A handoff is already pending; no additional handoff was created." unless accepted
+      accepted ? result : "A handoff is already pending; no additional handoff was created."
+    end
 
-      message || "I'll transfer you to #{@target_agent.name} who can better assist you with this."
+    private
+
+    def default_result_message
+      return "This conversation was handed to #{@target_agent.name}." unless @source_agent
+
+      "#{@source_agent.name} handed this conversation to #{@target_agent.name}."
     end
   end
 end

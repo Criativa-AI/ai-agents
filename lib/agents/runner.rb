@@ -85,7 +85,7 @@ module Agents
     # @param callbacks [Hash] Optional callbacks for real-time event notifications
     # @return [RunResult] The result containing output, messages, and usage
     def run(starting_agent, input, context: {}, registry: {}, max_turns: DEFAULT_MAX_TURNS, headers: nil, params: nil,
-            callbacks: {}, limits: {}, execution_budget: nil)
+            callbacks: {}, limits: {}, execution_budget: nil, handoff_config: {})
       # The starting_agent is already determined by AgentRunner based on conversation history
       current_agent = starting_agent
 
@@ -110,7 +110,7 @@ module Agents
       current_params = Helpers::HashNormalizer.merge(agent_params, runtime_params)
       apply_headers(chat, current_headers)
       apply_params(chat, current_params)
-      configure_chat_for_agent(chat, current_agent, context_wrapper, replace: false)
+      configure_chat_for_agent(chat, current_agent, context_wrapper, replace: false, handoff_config: handoff_config)
       restore_conversation_history(chat, context_wrapper)
       input_already_in_history = last_message_matches?(chat, input)
       unless input_already_in_history
@@ -180,7 +180,7 @@ module Agents
           next_chat = build_chat(current_agent, runtime_context)
           next_chat.messages = chat.messages
           chat = next_chat
-          configure_chat_for_agent(chat, current_agent, context_wrapper, replace: false)
+          configure_chat_for_agent(chat, current_agent, context_wrapper, replace: false, handoff_config: handoff_config)
           agent_headers = Helpers::HashNormalizer.normalize(current_agent.headers, label: "headers")
           current_headers = Helpers::HashNormalizer.merge(agent_headers, runtime_headers)
           chat.with_headers(current_headers)
@@ -468,12 +468,12 @@ module Agents
     # @param context_wrapper [RunContext] Thread-safe context wrapper
     # @param replace [Boolean] Whether to replace existing configuration (true for handoffs, false for initial setup)
     # @return [RubyLLM::Chat] The configured chat instance
-    def configure_chat_for_agent(chat, agent, context_wrapper, replace: false)
+    def configure_chat_for_agent(chat, agent, context_wrapper, replace: false, handoff_config: {})
       # Get system prompt (may be dynamic)
       system_prompt = agent.get_system_prompt(context_wrapper)
 
       # Combine all tools - both handoff and regular tools need wrapping
-      all_tools = build_agent_tools(agent, context_wrapper)
+      all_tools = build_agent_tools(agent, context_wrapper, handoff_config: handoff_config)
 
       # Switch model if different (important for handoffs between agents using different models)
       if replace
@@ -538,20 +538,20 @@ module Agents
     # @param agent [Agents::Agent] The agent whose tools to wrap
     # @param context_wrapper [RunContext] Thread-safe context wrapper for tool execution
     # @return [Array<ToolWrapper>] Array of wrapped tools ready for RubyLLM
-    def build_agent_tools(agent, context_wrapper)
-      handoff_tools = if agent.is_a?(Agent)
-                        agent.handoffs.map { |handoff| handoff.build_tool(source_agent: agent) }
-                      else
-                        agent.handoff_agents.map { |target_agent| HandoffTool.new(target_agent) }
-                      end
-      all_tools = handoff_tools.map { |tool| ToolWrapper.new(tool, context_wrapper) }
+    def build_agent_tools(agent, context_wrapper, handoff_config: {})
+      handoff_tools = build_handoff_tools(agent, context_wrapper, handoff_config)
+      (handoff_tools + agent.tools).map { |tool| ToolWrapper.new(tool, context_wrapper) }
+    end
 
-      # Add regular tools
-      agent.tools.each do |tool|
-        all_tools << ToolWrapper.new(tool, context_wrapper)
+    def build_handoff_tools(agent, context_wrapper, configuration)
+      relationships = agent.is_a?(Agent) ? agent.handoffs : agent.handoff_agents.map { |target| Handoff.new(target) }
+      enabled = configuration[:enabled]
+      copy = configuration.slice(:description, :result_message)
+      relationships.filter_map do |handoff|
+        next unless enabled.nil? || Handoff.resolve_option(enabled, agent, handoff.target_agent, context_wrapper)
+
+        handoff.build_tool(source_agent: agent, **copy)
       end
-
-      all_tools
     end
 
     def handoff_relationship(agent, target_agent)

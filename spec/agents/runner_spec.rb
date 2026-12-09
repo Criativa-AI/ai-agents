@@ -1186,7 +1186,8 @@ RSpec.describe Agents::Runner do
         allow(mock_chat).to receive_messages(with_instructions: mock_chat, with_temperature: mock_chat,
                                              with_tools: mock_chat, with_schema: mock_chat)
         allow(mock_chat).to receive(:with_model).and_return(mock_chat)
-        allow(runner).to receive(:build_agent_tools).with(handoff_agent, context_wrapper).and_return([])
+        allow(runner).to receive(:build_agent_tools)
+          .with(handoff_agent, context_wrapper, handoff_config: {}).and_return([])
 
         runner.send(:configure_chat_for_agent, mock_chat, handoff_agent, context_wrapper, replace: true)
 

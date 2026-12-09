@@ -54,7 +54,7 @@ RSpec.describe Agents::HandoffTool do
       result = handoff_tool.perform(tool_context)
 
       expect(result).to be_a(String)
-      expect(result).to eq("I'll transfer you to Support Agent who can better assist you with this.")
+      expect(result).to eq("This conversation was handed to Support Agent.")
       expect(run_context.context[:pending_handoff]).to include(target_agent: target_agent)
     end
 
@@ -101,7 +101,7 @@ RSpec.describe Agents::HandoffTool do
       wrappers.size.times { start << true }
       threads.each(&:join)
 
-      accepted_count = wrappers.size.times.count { results.pop.start_with?("I'll transfer you to") }
+      accepted_count = wrappers.size.times.count { results.pop.match?(/handed to|handed this conversation/) }
 
       expect(accepted_count).to eq(1)
       expect([target_agent, other_agent]).to include(run_context.context[:pending_handoff][:target_agent])

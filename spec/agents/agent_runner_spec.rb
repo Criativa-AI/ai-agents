@@ -131,6 +131,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: nil,
           params: nil,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
@@ -156,6 +157,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: nil,
           params: nil,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
@@ -183,6 +185,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: headers,
           params: nil,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
@@ -220,6 +223,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: nil,
           params: nil,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
@@ -256,6 +260,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: nil,
           params: nil,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
@@ -292,6 +297,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: nil,
           params: nil,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
@@ -326,6 +332,7 @@ RSpec.describe Agents::AgentRunner do
           limits: {},
           headers: nil,
           params: params,
+          handoff_config: {},
           callbacks: hash_including(
             run_start: [],
             run_complete: [],
